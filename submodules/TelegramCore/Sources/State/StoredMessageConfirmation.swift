@@ -214,6 +214,9 @@ func deleteStoredMessagesAsReceivedDeletion(transaction: Transaction, mediaBox: 
     var regularIds: [MessageId] = []
     var channelIds: [MessageId] = []
     for id in ids {
+        if noirIsMarkedDeleted(transaction: transaction, id: id) {
+            continue
+        }
         if id.peerId.namespace == Namespaces.Peer.CloudChannel {
             channelIds.append(id)
         } else {

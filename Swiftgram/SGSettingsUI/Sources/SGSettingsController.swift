@@ -26,6 +26,7 @@ import UndoUI
 
 private enum SGControllerSection: Int32, SGItemListSection {
     case search
+    case noir
     case trending
     case content
     case tabs
@@ -45,6 +46,9 @@ private enum SGControllerSection: Int32, SGItemListSection {
 }
 
 private enum SGBoolSetting: String {
+    case noirGlow
+    case noirKeepDeleted
+    case noirBackgroundVideo
     case hidePhoneInSettings
     case showTabNames
     case showContactsTab
@@ -111,6 +115,7 @@ private enum SGBoolSetting: String {
 }
 
 private enum SGOneFromManySetting: String {
+    case noirFont
     case nyStyle
     case bottomTabStyle
     case downloadSpeedBoost
@@ -121,14 +126,34 @@ private enum SGOneFromManySetting: String {
 }
 
 private enum SGSliderSetting: String {
+    case noirGlowIntensity
     case accountColorsSaturation
     case outgoingPhotoQuality
     case stickerSize
 }
 
 private enum SGDisclosureLink: String {
+    case noirPickFont
+    case noirPickVideo
     case contentSettings
     case languageSettings
+}
+
+private func noirFontTitle(_ id: String, _ lang: String) -> String {
+    switch id {
+    case NoirFont.systemId:
+        return noirText(lang, ru: "Системный", en: "System")
+    case ".rounded":
+        return noirText(lang, ru: "Округлый", en: "Rounded")
+    case ".serif":
+        return noirText(lang, ru: "С засечками", en: "Serif")
+    case ".monospaced":
+        return noirText(lang, ru: "Моноширинный", en: "Monospaced")
+    case NoirFont.customId:
+        return NoirFont.familyName(url: NoirFiles.font) ?? noirText(lang, ru: "Свой", en: "Custom")
+    default:
+        return id
+    }
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -152,6 +177,17 @@ private func SGControllerEntries(presentationData: PresentationData, callListSet
     let id = SGItemListCounter()
     
     entries.append(.searchInput(id: id.count, section: .search, title: NSAttributedString(string: "🔍"), text: state.searchQuery ?? "", placeholder: strings.Common_Search))
+    
+    entries.append(.header(id: id.count, section: .noir, text: "NOIRGRAM", badge: nil))
+    entries.append(.toggle(id: id.count, section: .noir, settingName: .noirGlow, value: SGSimpleSettings.shared.noirGlow, text: noirText(lang, ru: "Тема Moonlight", en: "Moonlight theme"), enabled: true))
+    entries.append(.notice(id: id.count, section: .noir, text: noirText(lang, ru: "Чёрные сообщения с белым светящимся контуром. Яркость свечения меняется после перезапуска.", en: "Black messages with a glowing white outline. The glow level applies after a restart.")))
+    entries.append(.percentageSlider(id: id.count, section: .noir, settingName: .noirGlowIntensity, value: SGSimpleSettings.shared.noirGlowIntensity))
+    entries.append(.oneFromManySelector(id: id.count, section: .noir, settingName: .noirFont, text: noirText(lang, ru: "Шрифт", en: "Font"), value: noirFontTitle(SGSimpleSettings.shared.noirFont, lang), enabled: true))
+    entries.append(.disclosure(id: id.count, section: .noir, link: .noirPickFont, text: noirText(lang, ru: "Загрузить свой шрифт (TTF, OTF)", en: "Import a font (TTF, OTF)")))
+    entries.append(.toggle(id: id.count, section: .noir, settingName: .noirBackgroundVideo, value: SGSimpleSettings.shared.noirBackgroundVideo, text: noirText(lang, ru: "Видео на фоне чатов", en: "Video chat background"), enabled: FileManager.default.fileExists(atPath: NoirFiles.backgroundVideo.path)))
+    entries.append(.disclosure(id: id.count, section: .noir, link: .noirPickVideo, text: noirText(lang, ru: "Выбрать видео для фона", en: "Choose a background video")))
+    entries.append(.toggle(id: id.count, section: .noir, settingName: .noirKeepDeleted, value: SGSimpleSettings.shared.noirKeepDeleted, text: noirText(lang, ru: "Сохранять удалённые сообщения", en: "Keep deleted messages"), enabled: true))
+    entries.append(.notice(id: id.count, section: .noir, text: noirText(lang, ru: "Чужие сообщения, удалённые после загрузки на этот телефон, останутся в чате с пометкой. Исчезающие сообщения и секретные чаты не сохраняются.", en: "Messages from others that were deleted after this phone received them stay in the chat with a mark. Disappearing messages and secret chats are not kept.")))
     
     
     if SGSimpleSettings.shared.canUseNY {
@@ -345,6 +381,10 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
 //    var getRootControllerImpl: (() -> UIViewController?)?
 //    var getNavigationControllerImpl: (() -> NavigationController?)?
     var askForRestart: (() -> Void)?
+    var presentNativeImpl: ((@escaping (UIViewController) -> Void) -> Void)?
+    var showNoirInfo: ((String) -> Void)?
+    var noirFontPicker: NoirFontPicker?
+    var noirVideoPicker: NoirVideoPicker?
     
     let initialState = SGSettingsControllerState()
     let statePromise = ValuePromise(initialState, ignoreRepeated: true)
@@ -371,6 +411,15 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
           }
         },*/ setBoolValue: { setting, value in
         switch setting {
+        case .noirGlow:
+            SGSimpleSettings.shared.noirGlow = value
+            simplePromise.set(true)
+            askForRestart?()
+        case .noirKeepDeleted:
+            SGSimpleSettings.shared.noirKeepDeleted = value
+        case .noirBackgroundVideo:
+            SGSimpleSettings.shared.noirBackgroundVideo = value
+            simplePromise.set(true)
         case .hidePhoneInSettings:
             SGSimpleSettings.shared.hidePhoneInSettings = value
             askForRestart?()
@@ -538,6 +587,11 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
         }
     }, updateSliderValue: { setting, value in
         switch (setting) {
+            case .noirGlowIntensity:
+                if SGSimpleSettings.shared.noirGlowIntensity != value {
+                    SGSimpleSettings.shared.noirGlowIntensity = value
+                    simplePromise.set(true)
+                }
             case .accountColorsSaturation:
                 if SGSimpleSettings.shared.accountColorsSaturation != value {
                     SGSimpleSettings.shared.accountColorsSaturation = value
@@ -560,6 +614,18 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
         var options: [SGOneFromManyOption] = []
         
         switch (setting) {
+            case .noirFont:
+                var ids = [NoirFont.systemId] + NoirFont.builtinIds
+                if FileManager.default.fileExists(atPath: NoirFiles.font.path) {
+                    ids.append(NoirFont.customId)
+                }
+                for fontId in ids {
+                    options.append(SGOneFromManyOption(title: noirFontTitle(fontId, presentationData.strings.baseLanguageCode), isSelected: SGSimpleSettings.shared.noirFont == fontId, action: {
+                        SGSimpleSettings.shared.noirFont = fontId
+                        simplePromise.set(true)
+                        askForRestart?()
+                    }))
+                }
             case .downloadSpeedBoost:
                 let setAction: (String) -> Void = { value in
                     SGSimpleSettings.shared.downloadSpeedBoost = value
@@ -686,7 +752,36 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
         guard let context else {
             return
         }
+        let lang = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
         switch (link) {
+            case .noirPickFont:
+                let picker = NoirFontPicker(completion: { success in
+                    noirFontPicker = nil
+                    if success {
+                        SGSimpleSettings.shared.noirFont = NoirFont.customId
+                        simplePromise.set(true)
+                        askForRestart?()
+                    } else {
+                        showNoirInfo?(noirText(lang, ru: "Не удалось прочитать этот шрифт.", en: "This font could not be read."))
+                    }
+                })
+                noirFontPicker = picker
+                presentNativeImpl?({ noirFontPicker?.present(from: $0) })
+            case .noirPickVideo:
+                let picker = NoirVideoPicker(started: {
+                    showNoirInfo?(noirText(lang, ru: "Готовлю видео…", en: "Preparing the video…"))
+                }, completion: { success in
+                    noirVideoPicker = nil
+                    if success {
+                        SGSimpleSettings.shared.noirBackgroundVideo = true
+                        simplePromise.set(true)
+                        showNoirInfo?(noirText(lang, ru: "Фон готов. Открой чат заново, чтобы его увидеть.", en: "The background is ready. Reopen a chat to see it."))
+                    } else {
+                        showNoirInfo?(noirText(lang, ru: "Не удалось обработать это видео.", en: "This video could not be processed."))
+                    }
+                })
+                noirVideoPicker = picker
+                presentNativeImpl?({ noirVideoPicker?.present(from: $0) })
             case .languageSettings:
                 pushControllerImpl?(context.sharedContext.makeLocalizationListController(context: context))
             case .contentSettings:
@@ -724,7 +819,7 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
         
         let entries = SGControllerEntries(presentationData: presentationData, callListSettings: callListSettings, experimentalUISettings: experimentalUISettings, appConfiguration: appConfiguration, nameColors: PeerNameColors.with(availableReplyColors: availableReplyColors, availableProfileColors: availableProfileColors), state: state)
         
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Swiftgram"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("NoirGram"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         
         // TODO(swiftgram): focusOnItemTag support
         /* var index = 0
@@ -762,6 +857,18 @@ public func sgSettingsController(context: AccountContext/*, focusOnItemTag: Int?
 //    getNavigationControllerImpl = { [weak controller] in
 //        return controller?.navigationController as? NavigationController
 //    }
+    presentNativeImpl = { [weak controller] f in
+        if let root = controller?.view.window?.rootViewController {
+            f(root)
+        }
+    }
+    showNoirInfo = { [weak context] text in
+        guard let context = context else {
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        presentControllerImpl?(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, action: { _ in return false }), nil)
+    }
     askForRestart = { [weak context] in
         guard let context = context else {
             return

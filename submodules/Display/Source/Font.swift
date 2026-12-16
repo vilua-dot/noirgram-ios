@@ -165,6 +165,15 @@ public struct Font {
         if let cachedFont = self.cache.get(key) {
             return cachedFont
         }
+        switch design {
+        case .regular, .round:
+            if let font = NoirFont.font(size: size, weight: weight.weight, italic: traits.contains(.italic), monospacedNumbers: traits.contains(.monospacedNumbers)) {
+                self.cache.set(font, key: key)
+                return font
+            }
+        default:
+            break
+        }
         if #available(iOS 13.0, *), design != .camera {
             let descriptor: UIFontDescriptor
             if #available(iOS 14.0, *) {
@@ -313,10 +322,16 @@ public struct Font {
     }
     
     public static func light(_ size: CGFloat) -> UIFont {
+        if let font = NoirFont.font(size: size, weight: .light, italic: false) {
+            return font
+        }
         return UIFont.systemFont(ofSize: size, weight: UIFont.Weight.light)
     }
     
     public static func semiboldItalic(_ size: CGFloat) -> UIFont {
+        if let font = NoirFont.font(size: size, weight: .semibold, italic: true) {
+            return font
+        }
         if let descriptor = UIFont.systemFont(ofSize: size).fontDescriptor.withSymbolicTraits([.traitBold, .traitItalic]) {
             return UIFont(descriptor: descriptor, size: size)
         } else {
@@ -325,6 +340,9 @@ public struct Font {
     }
     
     public static func mediumItalic(_ size: CGFloat) -> UIFont {
+        if let font = NoirFont.font(size: size, weight: .medium, italic: true) {
+            return font
+        }
         if let descriptor = UIFont.systemFont(ofSize: size, weight: .medium).fontDescriptor.withSymbolicTraits([.traitItalic]) {
             return UIFont(descriptor: descriptor, size: size)
         } else {
@@ -349,6 +367,9 @@ public struct Font {
     }
     
     public static func italic(_ size: CGFloat) -> UIFont {
+        if let font = NoirFont.font(size: size, weight: .regular, italic: true) {
+            return font
+        }
         return UIFont.italicSystemFont(ofSize: size)
     }
 }

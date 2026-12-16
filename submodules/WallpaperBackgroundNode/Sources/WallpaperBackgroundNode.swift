@@ -1184,6 +1184,7 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
     
     // MARK: Swiftgram
     private var NYNode: WallpaperNYNode?
+    private var noirVideoView: NoirVideoBackgroundView?
     //
 
     private var imageContentMode: UIView.ContentMode {
@@ -1865,8 +1866,13 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
                 
         if isFirstLayout && !self.frame.isEmpty {
             self.updateScale()
+            if !self.isSettingUpWallpaper, self.noirVideoView == nil, let noirVideoView = NoirVideoBackgroundView.makeIfEnabled() {
+                self.view.addSubview(noirVideoView)
+                self.noirVideoView = noirVideoView
+            }
             /* MARK: Swiftgram */ if SGSimpleSettings.shared.isNYEnabled && self.NYNode == nil { let nYNode = WallpaperNYNode(); self.addSubnode(nYNode); self.NYNode = nYNode }
         }
+        self.noirVideoView?.frame = CGRect(origin: CGPoint(), size: size)
         /* MARK: Swiftgram */ self.NYNode?.frame = CGRect(origin: CGPoint(), size: size); self.NYNode?.updateLayout(size: size)
     }
 

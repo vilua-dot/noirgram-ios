@@ -98,6 +98,13 @@ public class SGSimpleSettings {
     
     public enum Keys: String, CaseIterable {
         case hidePhoneInSettings
+        // NoirGram
+        case noirGlow
+        case noirGlowIntensity
+        case noirKeepDeleted
+        case noirFont
+        case noirBackgroundVideo
+        //
         case showTabNames
         case startTelescopeWithRearCam
         case accountColorsSaturation
@@ -261,6 +268,11 @@ public class SGSimpleSettings {
     
     public static let defaultValues: [String: Any] = [
         Keys.hidePhoneInSettings.rawValue: true,
+        Keys.noirGlow.rawValue: true,
+        Keys.noirGlowIntensity.rawValue: 60,
+        Keys.noirKeepDeleted.rawValue: true,
+        Keys.noirFont.rawValue: "",
+        Keys.noirBackgroundVideo.rawValue: false,
         Keys.showTabNames.rawValue: true,
         Keys.startTelescopeWithRearCam.rawValue: false,
         Keys.accountColorsSaturation.rawValue: 100,
@@ -351,6 +363,21 @@ public class SGSimpleSettings {
         Keys.hideAccountInNotifications.rawValue: false,
     ]
     
+    @UserDefault(key: Keys.noirGlow.rawValue)
+    public var noirGlow: Bool
+
+    @UserDefault(key: Keys.noirGlowIntensity.rawValue)
+    public var noirGlowIntensity: Int32
+
+    @UserDefault(key: Keys.noirKeepDeleted.rawValue)
+    public var noirKeepDeleted: Bool
+
+    @UserDefault(key: Keys.noirFont.rawValue)
+    public var noirFont: String
+
+    @UserDefault(key: Keys.noirBackgroundVideo.rawValue)
+    public var noirBackgroundVideo: Bool
+
     @UserDefault(key: Keys.hidePhoneInSettings.rawValue)
     public var hidePhoneInSettings: Bool
     

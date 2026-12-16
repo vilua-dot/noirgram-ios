@@ -274,6 +274,10 @@ extension ReplayContext {
     }
     
     func applyDeleteMessagesWithGlobalIds(_ ids: [Int32]) {
+        // NoirGram: kept messages are marked, not deleted
+        let ids = ids.filter { globalId in
+            return !transaction.messageIdsForGlobalIds([globalId]).contains(where: { noirKeepDeletedMessage(transaction: transaction, id: $0) })
+        }
         var resourceIds: [MediaResourceId] = []
         transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in
             addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)
@@ -285,6 +289,8 @@ extension ReplayContext {
     }
     
     func applyDeleteMessages(_ ids: [MessageId]) {
+        // NoirGram: kept messages are marked, not deleted
+        let ids = ids.filter { !noirKeepDeletedMessage(transaction: transaction, id: $0) }
         _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in
             self.addMessageThreadStatsDifference(threadKey: id, remove: remove, addedMessagePeer: nil, addedMessageId: nil, isOutgoing: false)
         })

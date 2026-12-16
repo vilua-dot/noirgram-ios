@@ -4,6 +4,7 @@ import Display
 import TelegramCore
 import TelegramUIPreferences
 import AppBundle
+import SGSimpleSettings
 
 func generateCheckImage(partial: Bool, color: UIColor, width: CGFloat) -> UIImage? {
     return generateImage(CGSize(width: width, height: floor(width * 9.0 / 11.0)), rotatedContext: { size, context in
@@ -202,11 +203,14 @@ public final class PrincipalThemeEssentialGraphics {
     public let outgoingBubbleGradientImage: UIImage?
     
     public let hasWallpaper: Bool
+    /// Draws the outline and the glow on a plain color background too.
+    public let noirGlow: Bool
     
     init(presentationTheme: PresentationTheme, wallpaper initialWallpaper: TelegramWallpaper, preview: Bool = false, bubbleCorners: PresentationChatBubbleCorners) {
         let theme = presentationTheme.chat
         let wallpaper = initialWallpaper
         self.hasWallpaper = !wallpaper.isEmpty
+        self.noirGlow = SGSimpleSettings.shared.noirGlow
         
         let incoming: PresentationThemeBubbleColorComponents = wallpaper.isEmpty ? theme.message.incoming.bubble.withoutWallpaper : theme.message.incoming.bubble.withWallpaper
         let outgoing: PresentationThemeBubbleColorComponents = wallpaper.isEmpty ? theme.message.outgoing.bubble.withoutWallpaper : theme.message.outgoing.bubble.withWallpaper

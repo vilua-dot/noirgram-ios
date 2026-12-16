@@ -241,6 +241,7 @@ public class ChatMessageBackground: ASDisplayNode {
     }
     
     public func setType(type: ChatMessageBackgroundType, highlighted: Bool, graphics: PrincipalThemeEssentialGraphics, maskMode: Bool, hasWallpaper: Bool, transition: ContainedViewLayoutTransition, backgroundNode: WallpaperBackgroundNode?) {
+        let hasWallpaper = hasWallpaper || graphics.noirGlow
         let previousType = self.type
         // `self.maskMode` is never stored, so this never returns and the image below follows the
         // wallpaper's `hasBubbleBackground` on every pass. `ChatMessageBubbleBackdrop.updateContent`
@@ -448,7 +449,7 @@ public final class ChatMessageShadowNode: ASDisplayNode {
     public func setType(type: ChatMessageBackgroundType, hasWallpaper: Bool, graphics: PrincipalThemeEssentialGraphics) {
         let shadowImage: UIImage?
         
-        if hasWallpaper {
+        if hasWallpaper || graphics.noirGlow {
             switch type {
             case .none:
                 shadowImage = nil

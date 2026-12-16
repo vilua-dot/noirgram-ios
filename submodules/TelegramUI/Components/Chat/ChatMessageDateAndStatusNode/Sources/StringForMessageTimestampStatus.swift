@@ -6,6 +6,7 @@ import TelegramStringFormatting
 import TextFormat
 import LocalizedPeerData
 import AccountContext
+import SGSimpleSettings
 
 public enum MessageTimestampStatusFormat {
     case full
@@ -256,6 +257,10 @@ public func stringForMessageTimestampStatus(
         if let authorTitle = authorTitle, !authorTitle.isEmpty {
             dateText = "\(authorTitle), \(dateText)"
         }
+    }
+    
+    if message.attributes.contains(where: { $0 is NoirDeletedMessageAttribute }) {
+        dateText = "🗑 \(noirText(strings.baseLanguageCode, ru: "удалено", en: "deleted")) \(dateText)"
     }
     
     return dateText
