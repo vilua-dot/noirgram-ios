@@ -11,6 +11,7 @@ import SGAPIWebSettings
 import SGLogging
 import SGStrings
 import SGSimpleSettings
+import SGAppGroupIdentifier
 //
 import UIKit
 import SwiftSignalKit
@@ -328,7 +329,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let appGroupName = "group.\(baseAppBundleId)"
 
         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
-        configuration.sharedContainerIdentifier = appGroupName
+        if noirUsesAppGroup() {
+            configuration.sharedContainerIdentifier = appGroupName
+        }
         configuration.isDiscretionary = false
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
         self.urlSessions.append(session)
@@ -362,7 +365,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         precondition(!testIsLaunched)
         testIsLaunched = true
-        NSLog("[SG.Launch] didFinishLaunching") // MARK: Swiftgram
+        noirLaunchStep("didFinishLaunching") // MARK: Swiftgram
         
         let _ = voipTokenPromise.get().start(next: { token in
             self.voipDeviceToken.set(.single(token))
@@ -460,7 +463,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.window = window
         self.nativeWindow = window
         // MARK: Swiftgram
-        NSLog("[SG.Launch] Window created; checking recovery settings")
+        noirLaunchStep("Window created; checking recovery settings")
         let sgPresentRecovery: SGResetPresenter = { [weak window] controller, completion in
             window?.rootViewController?.present(controller, animated: false, completion: completion)
         }
@@ -470,9 +473,15 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         if sgDBResetIfNeeded(present: sgPresentRecovery, beforePresent: { self.window?.makeKeyAndVisible() }) {
             return true
         }
-        NSLog("[SG.Launch] Starting crash collector")
+        noirLaunchStep("Starting crash collector")
         CrashReportCollector.shared.start()
-        NSLog("[SG.Launch] Starting normal initialization")
+        noirLaunchStep("Starting normal initialization")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15.0, execute: { [weak self] in
+            guard let self, self.mainWindow?.coveringView == nil else {
+                return
+            }
+            noirShowLaunchSteps(window: self.window)
+        })
         //
         
         hostView.containerView.layer.addSublayer(MetalEngine.shared.rootLayer)
@@ -594,13 +603,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         let baseAppBundleId = Bundle.main.bundleIdentifier!
         let appGroupName = "group.\(baseAppBundleId)"
-        NSLog("[SG.Launch] Configuring passcode environment") // MARK: Swiftgram
+        noirLaunchStep("Configuring passcode environment") // MARK: Swiftgram
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
             BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
         })
-        NSLog("[SG.Launch] Resolving app-group container") // MARK: Swiftgram
-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
-        NSLog("[SG.Launch] App-group container resolved: \(maybeAppGroupUrl != nil)") // MARK: Swiftgram
+        noirLaunchStep("Resolving app-group container") // MARK: Swiftgram
+        let maybeAppGroupUrl = noirDataContainerURL()
+        noirLaunchStep("App-group container resolved: \(maybeAppGroupUrl != nil), app group: \(noirUsesAppGroup())") // MARK: Swiftgram
         
         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
         self.buildConfig = buildConfig
@@ -724,7 +733,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         )
         
         guard let appGroupUrl = maybeAppGroupUrl else {
-            self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
+            noirLaunchStep("No folder for the data")
+            noirShowLaunchSteps(window: self.window)
             return true
         }
         
@@ -753,11 +763,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         } else {
             rootPath = rootPathForBasePath(appGroupUrl.path)
         }
-        NSLog("[SG.Launch] Data root resolved; starting app-group upgrades") // MARK: Swiftgram
+        noirLaunchStep("Data root resolved; starting app-group upgrades") // MARK: Swiftgram
         if !isUITest {
             performAppGroupUpgrades(appGroupPath: appGroupUrl.path, rootPath: rootPath)
         }
-        NSLog("[SG.Launch] App-group upgrades complete; initializing encryption and temporary storage") // MARK: Swiftgram
+        noirLaunchStep("App-group upgrades complete; initializing encryption and temporary storage") // MARK: Swiftgram
         
         let deviceSpecificEncryptionParameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
         let encryptionParameters = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: ValueBoxEncryptionParameters.Key(data: deviceSpecificEncryptionParameters.key)!, salt: ValueBoxEncryptionParameters.Salt(data: deviceSpecificEncryptionParameters.salt)!)
@@ -790,7 +800,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         
         // MARK: Swiftgram
         let sgFreeBytes = (try? FileManager.default.attributesOfFileSystem(forPath: appGroupUrl.path)[.systemFreeSize]) as? NSNumber
-        NSLog("[SG.Launch] Storage write test: \(writeAbilityTestSuccess); free bytes: \(sgFreeBytes?.int64Value ?? -1)")
+        noirLaunchStep("Storage write test: \(writeAbilityTestSuccess); free bytes: \(sgFreeBytes?.int64Value ?? -1)")
         //
         if !writeAbilityTestSuccess {
             let alertController = UIAlertController(title: nil, message: "The device does not have sufficient free space.", preferredStyle: .alert)
@@ -1122,7 +1132,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             }
         })
         
-        NSLog("[SG.Launch] Scheduling account-manager initialization") // MARK: Swiftgram
+        noirLaunchStep("Scheduling account-manager initialization") // MARK: Swiftgram
         let accountManager: AccountManager<TelegramAccountManagerTypes> = setupAccountManager(basePath: rootPath + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, resetLocalSecrets: {
             try resetWalletLocalSecrets()
         })
@@ -1173,9 +1183,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.pushRegistry = pushRegistry
         pushRegistry.delegate = self
 
-        NSLog("[SG.Launch] Waiting for initial account records (synchronous)") // MARK: Swiftgram
+        noirLaunchStep("Waiting for initial account records (synchronous)") // MARK: Swiftgram
         self.accountManagerState = extractAccountManagerState(records: accountManager._internalAccountRecordsSync())
-        NSLog("[SG.Launch] Initial account records loaded") // MARK: Swiftgram
+        noirLaunchStep("Initial account records loaded") // MARK: Swiftgram
         let _ = (accountManager.accountRecords()
         |> deliverOnMainQueue).start(next: { view in
             self.accountManagerState = extractAccountManagerState(records: view)
@@ -1194,7 +1204,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }
         |> deliverOnMainQueue
         |> mapToSignal { [self] accountManager, initialPresentationDataAndSettings -> Signal<(SharedApplicationContext, LoggingSettings), NoError> in
-            NSLog("[SG.Launch] Initial presentation settings loaded") // MARK: Swiftgram
+            noirLaunchStep("Initial presentation settings loaded") // MARK: Swiftgram
             self.mainWindow?.hostView.containerView.backgroundColor =  initialPresentationDataAndSettings.presentationData.theme.chatList.backgroundColor
             
             let legacyBasePath = appGroupUrl.path
@@ -1487,10 +1497,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         print("Application: context took \(readyTime) to become ready")
                     }
                     print("Launch to ready took \((CFAbsoluteTimeGetCurrent() - launchStartTime) * 1000.0) ms")
-                    NSLog("[SG.Launch] Authorized context ready after \(CFAbsoluteTimeGetCurrent() - launchStartTime) seconds") // MARK: Swiftgram
+                    noirLaunchStep("Authorized context ready after \(CFAbsoluteTimeGetCurrent() - launchStartTime) seconds") // MARK: Swiftgram
 
                     self.mainWindow.debugAction = nil
                     self.mainWindow.viewController = context.rootController
+                    noirLaunchFinished()
                     
                     #if DEBUG
                     if firstTime {
@@ -1608,6 +1619,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 |> deliverOnMainQueue).start(next: { _ in
                     progressDisposable.dispose()
                     self.mainWindow.present(context.rootController, on: .root)
+                    noirLaunchFinished()
                 }))
             } else {
                 authContextReadyDisposable.set(nil)

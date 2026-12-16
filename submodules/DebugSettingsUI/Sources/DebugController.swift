@@ -6,6 +6,7 @@ import SGDebugUI
 //
 
 import Foundation
+import SGAppGroupIdentifier
 import UIKit
 import MessageWidgetStress
 import Display
@@ -2335,8 +2336,7 @@ public func debugController(sharedContext: SharedAccountContext, context: Accoun
         return getNavigationControllerImpl?()
     })
     
-    let appGroupName = "group.\(Bundle.main.bundleIdentifier!)"
-    let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
+    let maybeAppGroupUrl = noirDataContainerURL()
     
     var hasLegacyAppData = false
     if let appGroupUrl = maybeAppGroupUrl {

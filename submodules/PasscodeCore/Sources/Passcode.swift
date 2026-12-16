@@ -3,6 +3,9 @@ import Security
 import LocalAuthentication
 import Darwin
 import SwiftSignalKit
+#if !os(macOS)
+import SGAppGroupIdentifier
+#endif
 
 public struct PasscodeConfiguration: Equatable, Sendable {
     public enum ProcessRole: Equatable, Sendable {
@@ -124,7 +127,12 @@ final class PasscodeKeychain: PasscodeStorage {
             kSecAttrSynchronizable as String: false
         ]
         #if !os(macOS)
-        query[kSecAttrAccessGroup as String] = try account.hasPrefix("biometric.") ? self.environment.privateAccessGroup() : self.environment.sharedAccessGroup()
+        if account.hasPrefix("biometric.") {
+            query[kSecAttrAccessGroup as String] = try self.environment.privateAccessGroup()
+        } else if noirUsesAppGroup() {
+            query[kSecAttrAccessGroup as String] = try self.environment.sharedAccessGroup()
+        }
+        // Without an app group the item goes to the app's own keychain group, the default one.
         #endif
         return query
     }
