@@ -33,6 +33,19 @@ workflows:
           sysctl -n hw.ncpu hw.memsize
           df -h /
           command -v zstd || HOMEBREW_NO_AUTO_UPDATE=1 brew install zstd
+      # Xcode ships without the shader compiler, and Codemagic's image does not include it.
+      - name: Install the Metal toolchain
+        script: |
+          set -e
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcrun metal --version
+      # third-party/td uses ccache whenever CMake finds it, but Bazel runs that build with a PATH without Homebrew.
+      - name: Remove ccache
+        script: |
+          for dir in /opt/homebrew/bin /usr/local/bin; do
+            if [ -e "$dir/ccache" ]; then sudo rm -f "$dir/ccache"; echo "removed $dir/ccache"; fi
+          done
+          if command -v ccache; then echo "ccache is still there"; exit 1; fi
       - name: Fetch submodules
         script: git submodule update --init --recursive --depth 1 --jobs 8
       - name: Unpack the cache
