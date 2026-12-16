@@ -1,0 +1,36 @@
+name: Check Codemagic config
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Schema
+        run: |
+          curl -fsSL https://static.codemagic.io/codemagic-schema.json -o /tmp/schema.json
+          pipx run check-jsonschema --schemafile /tmp/schema.json codemagic.yaml
+      - name: Time limiter
+        run: |
+          code=0; python3 ci/timebox.py 60 /tmp/a.log bash -c 'echo fine' || code=$?
+          [ "$code" = 0 ] && grep -qx fine /tmp/a.log
+          code=0; python3 ci/timebox.py 60 /tmp/b.log bash -c 'echo bad >&2; exit 3' || code=$?
+          [ "$code" = 3 ] && grep -qx bad /tmp/b.log
+          # Nested like Make.py and Bazel: the child gets the interrupt and finishes cleanly.
+          cat > /tmp/child.sh <<'S'
+          trap 'echo stopped cleanly; exit 8' INT
+          echo started
+          for i in $(seq 100); do sleep 1; done
+          S
+          code=0; start=$(date +%s)
+          python3 ci/timebox.py 3 /tmp/c.log python3 -c 'import subprocess; subprocess.check_call(["bash", "/tmp/child.sh"])' || code=$?
+          [ "$code" = 124 ] && grep -qx 'stopped cleanly' /tmp/c.log
+          [ $(( $(date +%s) - start )) -lt 30 ]
+          echo "limiter OK"

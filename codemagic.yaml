@@ -1,0 +1,95 @@
+# Backup for .github/workflows/ios-build.yml, for when GitHub has no free Macs.
+#
+# Started by hand only. Needs a variable group "telegram" with the secret variables TG_API_ID and TG_API_HASH.
+#
+# Codemagic stops a build after 120 minutes and stores the cache only of a successful one. So compilation stops
+# earlier by itself, and the build ends green even when compilation did not finish: the last step tells the result.
+# Run it again to continue from the cache.
+workflows:
+  noirgram:
+    name: NoirGram IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: 27.1
+      groups:
+        - telegram
+      vars:
+        BUNDLE_ID: org.x6b173aff.mygram
+        APP_NAME: NoirGram
+        WITH_EXTENSIONS: "false"
+    cache:
+      cache_paths:
+        - $HOME/noir-cache
+    scripts:
+      - name: Check keys and tools
+        script: |
+          set -e
+          echo "BUILD_DEADLINE=$(( $(date +%s) + 95 * 60 ))" >> "$CM_ENV"
+          for name in TG_API_ID TG_API_HASH; do
+            if [ -z "${!name}" ]; then echo "$name is not set in the variable group telegram"; exit 1; fi
+          done
+          xcodebuild -version
+          sysctl -n hw.ncpu hw.memsize
+          df -h /
+          command -v zstd || HOMEBREW_NO_AUTO_UPDATE=1 brew install zstd
+      - name: Fetch submodules
+        script: git submodule update --init --recursive --depth 1 --jobs 8
+      - name: Unpack the cache
+        script: |
+          mkdir -p "$HOME/noir-cache" "$HOME/telegram-bazel-cache"
+          if [ -f "$HOME/noir-cache/bazel.tar.zst" ]; then
+            ls -lh "$HOME/noir-cache"
+            zstd -dc "$HOME/noir-cache/bazel.tar.zst" | tar -xf - -C "$HOME/telegram-bazel-cache" || echo "The cache is damaged, going on without it"
+          else
+            echo "No cache yet"
+          fi
+      - name: Prepare configuration
+        script: |
+          set -e
+          python3 ci/prepare_build.py
+          python3 build-system/Make/ImportCertificates.py --path build-input/ci/signing/certs
+      - name: Build
+        script: |
+          code=0
+          python3 -u ci/timebox.py "$(( BUILD_DEADLINE - $(date +%s) ))" "$HOME/build.log" \
+            python3 -u build-system/Make/Make.py \
+            --cacheDir="$HOME/telegram-bazel-cache" \
+            build \
+            --configurationPath=build-input/ci/config.json \
+            --codesigningInformationPath=build-input/ci/signing \
+            --configuration=release_arm64 \
+            --buildNumber=$(( 200000 + BUILD_NUMBER )) \
+            --continueOnError \
+            --outputBuildArtifactsPath=build/artifacts || code=$?
+          echo "BUILD_CODE=$code" >> "$CM_ENV"
+      - name: Pack the cache
+        script: |
+          du -sh "$HOME/telegram-bazel-cache"
+          tar -cf - -C "$HOME/telegram-bazel-cache" . | zstd -T0 -5 -q -f -o "$HOME/noir-cache/bazel.tar.zst"
+          ls -lh "$HOME/noir-cache"
+          size=$(stat -f %z "$HOME/noir-cache/bazel.tar.zst")
+          if [ "$size" -gt 2900000000 ]; then echo "WARNING: over the 3 GB limit, Codemagic may not store this cache"; fi
+      # Encrypted like on GitHub; the private key is not in this repository.
+      - name: Encrypt IPA
+        script: |
+          if [ "$BUILD_CODE" = 0 ]; then
+            openssl cms -encrypt -binary -stream -aes256 -outform DER \
+              -in build/artifacts/Swiftgram.ipa -out client.ipa.enc ci/ipa-recipient.pem
+          fi
+      - name: RESULT
+        script: |
+          grep -E "error:|ERROR:|FAILED" "$HOME/build.log" | cut -c1-600 | head -200 > errors.txt || true
+          df -h /
+          if [ "$BUILD_CODE" = 0 ] && [ -s client.ipa.enc ]; then
+            echo "RESULT: the IPA is ready"
+          elif [ "$BUILD_CODE" = 124 ]; then
+            echo "RESULT: out of time, NO IPA. Run the build again to continue."
+            grep -oE "\[[0-9,]+ / [0-9,]+\]" "$HOME/build.log" | tail -1
+          else
+            echo "RESULT: compilation FAILED, NO IPA"
+          fi
+          cat errors.txt
+    artifacts:
+      - client.ipa.enc
+      - errors.txt
