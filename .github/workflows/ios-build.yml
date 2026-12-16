@@ -1,0 +1,106 @@
+name: Build my client
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: Name under the icon (do not use "Telegram")
+        default: NoirGram
+      with_extensions:
+        description: Include share sheet, widgets and notification extensions
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build
+
+env:
+  BUNDLE_ID: org.x6b173aff.mygram
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 355
+    steps:
+      - name: Check secrets
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          for name in TG_API_ID TG_API_HASH; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name is not set"; exit 1; fi
+          done
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Select Xcode and free disk space
+        run: |
+          XCODE=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          sudo xcode-select -s "/Applications/Xcode_$XCODE.app/Contents/Developer"
+          KEEP=$(cd "/Applications/Xcode_$XCODE.app" && pwd -P)
+          for app in /Applications/Xcode_*.app; do
+            [ -L "$app" ] || [ "$app" = "$KEEP" ] || sudo rm -rf "$app"
+          done
+          xcodebuild -version
+          df -h /
+
+      - name: Prepare configuration
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          APP_NAME: ${{ inputs.app_name }}
+          WITH_EXTENSIONS: ${{ inputs.with_extensions }}
+        run: |
+          python3 ci/prepare_build.py
+          python3 build-system/Make/ImportCertificates.py --path build-input/ci/signing/certs
+
+      - name: Restore build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/telegram-bazel-cache
+          key: bazel-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: bazel-
+
+      - name: Build
+        timeout-minutes: 310
+        run: |
+          python3 -u build-system/Make/Make.py \
+            --cacheDir="$HOME/telegram-bazel-cache" \
+            build \
+            --configurationPath=build-input/ci/config.json \
+            --codesigningInformationPath=build-input/ci/signing \
+            --configuration=release_arm64 \
+            --buildNumber=$((100000 + GITHUB_RUN_NUMBER)) \
+            --outputBuildArtifactsPath=build/artifacts
+
+      - name: Disk usage
+        if: always()
+        run: df -h /; du -sh ~/telegram-bazel-cache || true
+
+      # Saved after a failure or timeout too, so the next run continues from here.
+      - name: Save build cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ~/telegram-bazel-cache
+          key: bazel-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Artifacts of a public repository can be downloaded by other people.
+      # ci/ipa-recipient.pem is a public certificate; the private key is not in this repository.
+      - name: Encrypt IPA
+        run: |
+          openssl cms -encrypt -binary -stream -aes256 -outform DER \
+            -in build/artifacts/Swiftgram.ipa -out client.ipa.enc ci/ipa-recipient.pem
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: client
+          path: client.ipa.enc
+          compression-level: 0
+          retention-days: 7
