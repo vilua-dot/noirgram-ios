@@ -11,6 +11,11 @@ on:
         type: boolean
         default: false
 
+      check_only:
+        description: Only check that the code compiles (no API keys, no IPA)
+        type: boolean
+        default: false
+
 permissions:
   contents: read
 
@@ -26,6 +31,7 @@ jobs:
     timeout-minutes: 355
     steps:
       - name: Check secrets
+        if: ${{ !inputs.check_only }}
         env:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
@@ -52,8 +58,8 @@ jobs:
 
       - name: Prepare configuration
         env:
-          TG_API_ID: ${{ secrets.TG_API_ID }}
-          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TG_API_ID: ${{ inputs.check_only && '1' || secrets.TG_API_ID }}
+          TG_API_HASH: ${{ inputs.check_only && '00000000000000000000000000000000' || secrets.TG_API_HASH }}
           APP_NAME: ${{ inputs.app_name }}
           WITH_EXTENSIONS: ${{ inputs.with_extensions }}
         run: |
@@ -94,11 +100,13 @@ jobs:
       # Artifacts of a public repository can be downloaded by other people.
       # ci/ipa-recipient.pem is a public certificate; the private key is not in this repository.
       - name: Encrypt IPA
+        if: ${{ !inputs.check_only }}
         run: |
           openssl cms -encrypt -binary -stream -aes256 -outform DER \
             -in build/artifacts/Swiftgram.ipa -out client.ipa.enc ci/ipa-recipient.pem
 
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.check_only }}
         with:
           name: client
           path: client.ipa.enc
